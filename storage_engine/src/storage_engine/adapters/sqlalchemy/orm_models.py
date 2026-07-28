@@ -1,171 +1,257 @@
-from datetime import datetime
-from uuid import UUID
-from typing import Any
+from datetime import datetime, timezone
+import uuid
+from typing import List, Optional
 
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-from sqlalchemy import (
-    String,
-    Text,
-    DateTime,
-    JSON
-)
-
-from sqlalchemy.types import TypeDecorator, CHAR
-
-try:
-    from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-except ImportError:
-    PG_UUID = None
+from sqlalchemy import String, Text, Float, Boolean, DateTime, ForeignKey, Integer
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
     pass
 
 
-class GUID(TypeDecorator):
-    """
-    Plattformunabhängiger UUID Typ.
-    SQLite -> CHAR(36)
-    PostgreSQL -> native UUID
-    """
+class SourceORM(Base):
+    __tablename__ = "sources"
 
-    impl = CHAR
-    cache_ok = True
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4())
+    )
+    url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
+    title: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    author: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    publisher: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    publish_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    source_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    reliability_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(timezone.utc))
 
-    def load_dialect_impl(self, dialect):
+    documents: Mapped[List["DocumentORM"]] = relationship(
+        "DocumentORM",
+        back_populates="source",
+        cascade="all, delete-orphan"
+    )
 
-        if dialect.name == "postgresql" and PG_UUID:
-            return dialect.type_descriptor(
-                PG_UUID(as_uuid=True)
-            )
-
-        return dialect.type_descriptor(
-            CHAR(36)
-        )
-
-    def process_bind_param(self, value, dialect):
-
-        if value is None:
-            return None
-
-        return str(value)
-
-    def process_result_value(self, value, dialect):
-
-        if value is None:
-            return None
-
-        return UUID(str(value))
+    evaluations: Mapped[List["EvaluationResultORM"]] = relationship(
+        "EvaluationResultORM",
+        back_populates="source",
+        cascade="all, delete-orphan"
+    )
 
 
 class DocumentORM(Base):
-
     __tablename__ = "documents"
 
-    id: Mapped[UUID] = mapped_column(
-        GUID(),
-        primary_key=True
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4())
     )
 
-    title: Mapped[str] = mapped_column(
-        String(500),
-        nullable=False
-    )
-
-    content: Mapped[str] = mapped_column(
-        Text,
-        nullable=False
-    )
-
-
-    # Provenance
-
-    source_id: Mapped[UUID | None] = mapped_column(
-        GUID(),
+    source_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("sources.id", ondelete="SET NULL"),
         nullable=True
     )
 
-    source_url: Mapped[str | None] = mapped_column(
-        String(1000)
+    title: Mapped[Optional[str]] = mapped_column(String(512), nullable=True)
+    content: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    url: Mapped[Optional[str]] = mapped_column(String(2048), nullable=True)
+    publication_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    author: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    topics_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(timezone.utc))
+
+    source: Mapped[Optional["SourceORM"]] = relationship(
+        "SourceORM",
+        back_populates="documents"
     )
 
-    author: Mapped[str | None] = mapped_column(
-        String(500)
-    )
-
-    publisher: Mapped[str | None] = mapped_column(
-        String(500)
-    )
-
-
-    # Temporal
-
-    publication_date: Mapped[datetime | None] = mapped_column(
-        DateTime
-    )
-
-    retrieved_at: Mapped[datetime | None] = mapped_column(
-        DateTime
-    )
-
-
-    # Processing
-
-    ingestion_method: Mapped[str | None] = mapped_column(
-        String(100)
-    )
-
-    processing_version: Mapped[str | None] = mapped_column(
-        String(100)
-    )
-
-    content_hash: Mapped[str | None] = mapped_column(
-        String(128)
+    claims: Mapped[List["ClaimORM"]] = relationship(
+        "ClaimORM",
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True
     )
 
 
-    # Epistemic
+class ClaimORM(Base):
+    __tablename__ = "claims"
 
-    confidence_score: Mapped[float | None]
-
-    reliability_score: Mapped[float | None]
-
-    evidence_level: Mapped[str | None] = mapped_column(
-        String(100)
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4())
     )
 
-    verification_status: Mapped[str | None] = mapped_column(
-        String(100)
+    document_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=True
+    )
+
+    statement: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    context: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(timezone.utc))
+
+    document: Mapped[Optional["DocumentORM"]] = relationship(
+        "DocumentORM",
+        back_populates="claims"
+    )
+
+    evidences: Mapped[List["EvidenceORM"]] = relationship(
+        "EvidenceORM",
+        back_populates="claim",
+        cascade="all, delete-orphan",
+        passive_deletes=True
     )
 
 
-    # Classification
+class EvidenceORM(Base):
+    __tablename__ = "evidences"
 
-    language: Mapped[str] = mapped_column(
-        String(10),
-        nullable=False
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4())
     )
 
-    topics: Mapped[list[str]] = mapped_column(
-        JSON,
-        nullable=False,
-        default=list
+    claim_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("claims.id", ondelete="CASCADE"),
+        nullable=True
+    )
+
+    source_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("sources.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    document_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("documents.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    relevance_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    supports: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(timezone.utc))
+
+    claim: Mapped[Optional["ClaimORM"]] = relationship(
+        "ClaimORM",
+        back_populates="evidences"
     )
 
 
-    metadata: Mapped[dict[str, Any]] = mapped_column(
-        JSON,
-        nullable=False,
-        default=dict
+class EvaluationResultORM(Base):
+    __tablename__ = "evaluation_results"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4())
+    )
+
+    source_id: Mapped[Optional[str]] = mapped_column(
+        String(36),
+        ForeignKey("sources.id", ondelete="CASCADE"),
+        nullable=True
+    )
+
+    overall_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    verdict: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now(timezone.utc))
+
+    source: Mapped[Optional["SourceORM"]] = relationship(
+        "SourceORM",
+        back_populates="evaluations"
+    )
+
+    items: Mapped[List["EvaluationItemORM"]] = relationship(
+        "EvaluationItemORM",
+        back_populates="evaluation",
+        cascade="all, delete-orphan",
+        passive_deletes=True
     )
 
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        nullable=False
+class EvaluationItemORM(Base):
+    __tablename__ = "evaluation_items"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4())
     )
 
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        nullable=False
+    evaluation_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("evaluation_results.id", ondelete="CASCADE")
+    )
+
+    criterion: Mapped[str] = mapped_column(String(256))
+    score: Mapped[float] = mapped_column(Float)
+    reasoning: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    evaluation: Mapped["EvaluationResultORM"] = relationship(
+        "EvaluationResultORM",
+        back_populates="items"
+    )
+
+
+class ReportORM(Base):
+    __tablename__ = "reports"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4())
+    )
+
+    title: Mapped[str] = mapped_column(String(512))
+    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    sections: Mapped[List["ReportSectionORM"]] = relationship(
+        "ReportSectionORM",
+        back_populates="report",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="ReportSectionORM.order"
+    )
+
+
+class ReportSectionORM(Base):
+    __tablename__ = "report_sections"
+
+    id: Mapped[str] = mapped_column(
+        String(36),
+        primary_key=True,
+        default=lambda: str(uuid.uuid4())
+    )
+
+    report_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("reports.id", ondelete="CASCADE")
+    )
+
+    title: Mapped[str] = mapped_column(String(512))
+    content: Mapped[str] = mapped_column(Text)
+    order: Mapped[int] = mapped_column(Integer, default=0)
+    section_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
+    report: Mapped["ReportORM"] = relationship(
+        "ReportORM",
+        back_populates="sections"
     )
