@@ -14,7 +14,7 @@ export const SourceViewDTOSchema = z.object({
 
 export const EvidenceViewDTOSchema = z.object({
   id: z.string(),
-  claimId: z.string(),
+  claimId: z.string().optional(),
   evidenceType: z.string(),
   reference: z.string(),
   evidenceStrength: z.number(),
@@ -24,7 +24,7 @@ export const EvidenceViewDTOSchema = z.object({
 export const ClaimViewDTOSchema = z.object({
   id: z.string(),
   statement: z.string(),
-  extractionConfidence: z.number(), // Semantische Trennung: Keine implizite Wahrheitsbewertung
+  extractionConfidence: z.number(),
 });
 
 export const ResearchReportViewDTOSchema = z.object({

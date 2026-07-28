@@ -16,12 +16,24 @@ describe('PEISHttpClientAdapter Hardening & Validation Tests', () => {
       id: 'rep-1',
       question: 'Frage?',
       summary: 'Zusammenfassung',
-      claims: [{ id: 'c1', statement: 'Aussage', extraction_confidence: 0.9 }],
+      claims: [
+        {
+          id: 'c1',
+          statement: 'Aussage',
+          extractionConfidence: 0.9,
+        },
+      ],
       evidence: [],
-      sources: [{ id: 's1', name: 'Web', url: 'https://example.com', source_type: 'WEB' }],
+      sources: [
+        {
+          id: 's1',
+          name: 'Web',
+          url: 'https://example.com',
+          sourceType: 'WEB',
+        },
+      ],
       uncertainties: [],
     };
-
     mockFetch.mockResolvedValueOnce({
       ok: true,
       json: async () => validResponse,
@@ -29,6 +41,7 @@ describe('PEISHttpClientAdapter Hardening & Validation Tests', () => {
 
     const result = await adapter.executeResearch({ question: 'Frage?' });
 
+    console.log(result);
     expect(result.success).toBe(true);
     expect(result.data?.claims[0].extractionConfidence).toBe(0.9);
   });

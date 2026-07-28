@@ -3,138 +3,268 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from pydantic import ValidationError
 
-from peis_core.models import Document
-from peis_core.exceptions import ResourceNotFoundError
-
-from storage_engine import SQLiteStorageProvider, Base
+from peis_core.models import (
+    Document,
+    Source,
+    SourceType,
+    Claim,
+    ClaimType,
+    ClaimStatus,
+    Evidence,
+    EvidenceType,
+    EvidenceRelation,
+    SourceEvaluation,
+    ResearchReport,
+)
+from storage_engine.adapters.sqlalchemy.sqlite_provider import SQLiteStorageProvider
 
 
 @pytest.fixture
-def storage_provider():
-    """Stellt eine frische In-Memory-Datenbank mit StaticPool für jeden Test bereit."""
-    provider = SQLiteStorageProvider(connection_string="sqlite:///:memory:", use_static_pool=True)
-    Base.metadata.create_all(bind=provider.engine)
+def storage():
+    # In-Memory SQLite Provider für isolierten Testlauf
+    provider = SQLiteStorageProvider("sqlite:///:memory:")
     return provider
 
 
-def get_now():
-    return datetime.now(timezone.utc)
-
-
-def test_save_and_load_document(storage_provider):
-    doc_id = uuid4()
-    now = get_now()
-    doc = Document(
-        id=doc_id,
+def test_source_crud(storage):
+    now = datetime.now(timezone.utc)
+    source = Source(
+        id=uuid4(),
         created_at=now,
         updated_at=now,
-        title="Test Document",
-        content="This is test content.",
-        language="de",
-        metadata={"category": "test"}
+        name="Nature Journal",
+        url="https://nature.com",
+        source_type=SourceType.SCIENTIFIC_JOURNAL,
+        description="Scientific publication platform"
     )
+    
+    storage.save_source(source)
+    fetched = storage.get_source(source.id)
+    
+    assert fetched is not None
+    assert fetched.id == source.id
+    assert fetched.name == "Nature Journal"
+    assert fetched.source_type == SourceType.SCIENTIFIC_JOURNAL
+    assert fetched.url == "https://nature.com"
 
-    storage_provider.save(doc)
-    loaded = storage_provider.load(doc_id)
 
-    assert loaded.id == doc_id
-    assert loaded.title == "Test Document"
-    assert loaded.content == "This is test content."
-    assert loaded.language == "de"
-    assert loaded.metadata["category"] == "test"
-
-
-def test_update_document(storage_provider):
-    doc_id = uuid4()
-    now = get_now()
-    doc = Document(
-        id=doc_id,
+def test_document_crud_and_search(storage):
+    now = datetime.now(timezone.utc)
+    
+    source = Source(
+        id=uuid4(),
         created_at=now,
         updated_at=now,
-        title="Initial Title",
-        content="Initial Content",
-        language="en"
+        name="Tech Research Institute",
+        url="https://tech-research.org",
+        source_type=SourceType.OTHER,
+        description="Tech reports"
     )
+    storage.save_source(source)
 
-    storage_provider.save(doc)
-
-    updated_now = get_now()
-    updated_doc = Document(
-        id=doc_id,
-        created_at=now,
-        updated_at=updated_now,
-        title="Updated Title",
-        content="Updated Content",
-        language="en"
-    )
-    storage_provider.save(updated_doc)
-
-    loaded = storage_provider.load(doc_id)
-    assert loaded.title == "Updated Title"
-    assert loaded.content == "Updated Content"
-
-
-def test_delete_document(storage_provider):
-    doc_id = uuid4()
-    now = get_now()
-    doc = Document(
-        id=doc_id,
-        created_at=now,
-        updated_at=now,
-        title="To be deleted",
-        content="Delete me",
-        language="en"
-    )
-
-    storage_provider.save(doc)
-    assert storage_provider.load(doc_id) is not None
-
-    storage_provider.delete(doc_id)
-
-    with pytest.raises(ResourceNotFoundError):
-        storage_provider.load(doc_id)
-
-
-def test_delete_non_existent_raises_error(storage_provider):
-    with pytest.raises(ResourceNotFoundError):
-        storage_provider.delete(uuid4())
-
-
-def test_validation_invalid_entity():
-    now = get_now()
-    with pytest.raises(ValidationError):
-        Document(
-            id=uuid4(),
-            created_at=now,
-            updated_at=now,
-            title="",
-            content="Content",
-            language="de"
-        )
-
-
-def test_search_documents(storage_provider):
-    now = get_now()
     doc1 = Document(
         id=uuid4(),
         created_at=now,
         updated_at=now,
-        title="Clean Architecture Guide",
-        content="Learn about ports and adapters.",
-        language="en"
+        title="AI Advances in 2026",
+        content="Deep neural network architectures have evolved significantly.",
+        source_id=source.id,
+        language="en",
+        topics=["ai", "architecture"]
     )
+    
     doc2 = Document(
         id=uuid4(),
         created_at=now,
         updated_at=now,
-        title="Database Design",
-        content="SQLAlchemy and SQLite.",
+        title="Quantum Computing Breakthrough",
+        content="Superconducting qubits achieved major stability improvements.",
+        source_id=source.id,
+        language="en",
+        topics=["quantum"]
+    )
+    
+    storage.save_documents([doc1, doc2])
+    
+    all_docs = storage.get_documents()
+    assert len(all_docs) == 2
+    
+    fetched_doc = storage.get_document(doc1.id)
+    assert fetched_doc is not None
+    assert fetched_doc.title == "AI Advances in 2026"
+    assert fetched_doc.topics == ["ai", "architecture"]
+    
+    # Suche testen
+    search_results = storage.search_documents("Quantum")
+    assert len(search_results) == 1
+    assert search_results[0].id == doc2.id
+    
+    # Löschen testen
+    assert storage.delete_document(doc1.id) is True
+    assert storage.get_document(doc1.id) is None
+    assert len(storage.get_documents()) == 1
+
+
+def test_claim_and_evidence_crud(storage):
+    now = datetime.now(timezone.utc)
+    
+    doc = Document(
+        id=uuid4(),
+        created_at=now,
+        updated_at=now,
+        title="Climate Report",
+        content="Global temperatures increased by 1.2 degrees Celsius.",
         language="en"
     )
+    storage.save_document(doc)
+    
+    claim = Claim(
+        id=uuid4(),
+        created_at=now,
+        updated_at=now,
+        statement="Global temperatures increased by 1.2 degrees Celsius.",
+        claim_type=ClaimType.STATISTICAL,
+        status=ClaimStatus.EVIDENCE_SUPPORTS,
+        document_id=doc.id,
+        extraction_confidence=0.95
+    )
+    storage.save_claim(claim)
+    
+    evidence = Evidence(
+        id=uuid4(),
+        created_at=now,
+        updated_at=now,
+        claim_id=claim.id,
+        document_id=doc.id,
+        text="Observational data from 2000 stations confirmed a 1.2C rise.",
+        evidence_type=EvidenceType.STATISTICAL_DATA,
+        relation=EvidenceRelation.SUPPORTS,
+        evidence_strength=0.9
+    )
+    storage.save_evidence([evidence])
+    
+    fetched_claim = storage.get_claim(claim.id)
+    assert fetched_claim is not None
+    assert fetched_claim.statement == claim.statement
+    assert fetched_claim.claim_type == ClaimType.STATISTICAL
+    
+    fetched_claims_for_doc = storage.get_claims(document_id=doc.id)
+    assert len(fetched_claims_for_doc) == 1
+    assert fetched_claims_for_doc[0].id == claim.id
+    
+    evidences = storage.get_evidences(claim_id=claim.id)
+    assert len(evidences) == 1
+    assert evidences[0].evidence_strength == 0.9
+    assert evidences[0].relation == EvidenceRelation.SUPPORTS
 
-    storage_provider.save_document(doc1)
-    storage_provider.save_document(doc2)
 
-    results = storage_provider.search_documents("Ports")
-    assert len(results) == 1
-    assert results[0].title == "Clean Architecture Guide"
+def test_source_evaluation_crud(storage):
+    now = datetime.now(timezone.utc)
+    
+    source = Source(
+        id=uuid4(),
+        created_at=now,
+        updated_at=now,
+        name="Science Daily",
+        url="https://sciencedaily.com",
+        source_type=SourceType.NEWS,
+        description="Daily science news"
+    )
+    storage.save_source(source)
+    
+    evaluation = SourceEvaluation(
+        id=uuid4(),
+        created_at=now,
+        updated_at=now,
+        source_id=source.id,
+        overall_score=0.88,
+        transparency_score=0.9,
+        methodology_score=0.85,
+        rhetorical_quality_score=0.9,
+        evaluation_method="rule_based_v1",
+        evaluator="automated_evaluator",
+        notes=["Good editorial transparency", "Includes primary sources"]
+    )
+    storage.save_evaluation(evaluation)
+    
+    fetched = storage.get_evaluation(evaluation.id)
+    assert fetched is not None
+    assert fetched.overall_score == 0.88
+    assert fetched.notes == ["Good editorial transparency", "Includes primary sources"]
+
+
+def test_research_report_crud(storage):
+    now = datetime.now(timezone.utc)
+    c_id = uuid4()
+    s_id = uuid4()
+    e_id = uuid4()
+    
+    report = ResearchReport(
+        id=uuid4(),
+        created_at=now,
+        updated_at=now,
+        question="What is the impact of renewable energy on grid stability?",
+        summary="Renewable energy integration requires advanced grid balancing systems.",
+        claim_ids=[c_id],
+        evidence_ids=[e_id],
+        source_ids=[s_id],
+        uncertainties=["Long-term battery degradation statistics are incomplete."]
+    )
+    storage.save_report(report)
+    
+    fetched = storage.get_report(report.id)
+    assert fetched is not None
+    assert fetched.question == report.question
+    assert fetched.claim_ids == [c_id]
+    assert fetched.uncertainties == ["Long-term battery degradation statistics are incomplete."]
+
+
+def test_pydantic_validation_integrity():
+    now = datetime.now(timezone.utc)
+    
+    with pytest.raises(ValidationError):
+        # Ungültiger overall_score > 1.0
+        SourceEvaluation(
+            id=uuid4(),
+            created_at=now,
+            updated_at=now,
+            source_id=uuid4(),
+            overall_score=1.5,
+            transparency_score=0.9,
+            methodology_score=0.8,
+            rhetorical_quality_score=0.8,
+            evaluation_method="test"
+        )
+
+    with pytest.raises(ValidationError):
+        # Fehlender Pflichttitel
+        Document(
+            id=uuid4(),
+            created_at=now,
+            updated_at=now,
+            content="Content without title",
+            language="en"
+        )
+
+
+def test_transaction_rollback(storage):
+    now = datetime.now(timezone.utc)
+    source = Source(
+        id=uuid4(),
+        created_at=now,
+        updated_at=now,
+        name="Valid Source",
+        url="https://valid.org",
+        source_type=SourceType.BLOG
+    )
+    
+    try:
+        with storage.transaction():
+            storage.save_source(source)
+            # Provoziere einen Laufzeitfehler innerhalb der Transaktionsgrenze
+            raise RuntimeError("Transaktionsfehler Simulation")
+    except RuntimeError:
+        pass
+
+    # Quelle darf wegen Rollback nicht in der Datenbank existieren
+    assert storage.get_source(source.id) is None

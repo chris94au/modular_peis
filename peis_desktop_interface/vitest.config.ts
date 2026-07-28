@@ -1,10 +1,15 @@
-import { defineConfig } from 'vitest/config';
-import react from '@vitejs/plugin-react';
+/// <reference types="vitest/config" />
+
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
 
 export default defineConfig({
-  plugins: [react()],
-  test: {
-    environment: 'jsdom',
-    globals: true,
-  },
+    plugins: [
+        react()
+    ],
+
+    test: {
+        environment: "jsdom",
+        globals: true,
+    }
 });

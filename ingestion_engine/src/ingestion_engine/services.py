@@ -7,6 +7,7 @@ from ingestion_engine.extractors.text_cleaner import TextCleaner
 from ingestion_engine.extractors.metadata_extractor import MetadataExtractor
 from ingestion_engine.extractors.language_detector import LanguageDetector
 
+
 class IngestionEngineService:
     def ingest(self, raw_document: RawDocument) -> Document:
         raw_text = raw_document.raw_text
@@ -18,7 +19,8 @@ class IngestionEngineService:
         extracted_date_str = None
         
         if is_html:
-            html_data = HTMLExtractor.extract(raw_text)
+            html_extractor = HTMLExtractor()
+            html_data = html_extractor.extract(raw_text)
             content = html_data["content"]
             extracted_title = html_data["title"]
             extracted_date_str = html_data["publication_date_str"]
@@ -39,27 +41,36 @@ class IngestionEngineService:
             else:
                 title = "Untitled Document"
                 
-        # Publikationsdatum ermitteln
+        # Publikationsdatum ermitteln und auf UTC normalisieren
         pub_date = None
         date_source = raw_document.metadata.get("publication_date") or extracted_date_str
         if date_source:
-            pub_date = MetadataExtractor.extract_date(date_source)
+            extracted_dt = MetadataExtractor.extract_date(date_source)
+            if extracted_dt:
+                if extracted_dt.tzinfo is None:
+                    pub_date = extracted_dt.replace(tzinfo=timezone.utc)
+                else:
+                    pub_date = extracted_dt.astimezone(timezone.utc)
             
         # Sprache ermitteln
         language = raw_document.metadata.get("language")
         if not language:
             language = LanguageDetector.detect_language(cleaned_content)
             
-        # ID und Metadaten zusammenstellen
-        doc_id = doc_id = uuid.uuid4()
+        # ID und Zeitstempel zusammenstellen
+        doc_id = uuid.uuid4()
+        now = datetime.now(timezone.utc)
+        created_at = pub_date if pub_date is not None else now
+
         combined_metadata = dict(raw_document.metadata)
         if raw_document.url:
             combined_metadata["source_url"] = raw_document.url
             
         return Document(
-            id=uuid.uuid4(),
-            created_at=pub_date,
-            updated_at=datetime.now(timezone.utc),
+            id=doc_id,
+            created_at=created_at,
+            updated_at=now,
+            publication_date=pub_date,
             title=title,
             content=cleaned_content,
             source_url=raw_document.url,
