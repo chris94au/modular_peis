@@ -160,7 +160,7 @@ logs/
 
 # =========================
 
-models/
+
 *.gguf
 *.safetensors
 *.bin
