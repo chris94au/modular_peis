@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from pydantic import BaseModel, Field
 
@@ -21,4 +21,4 @@ class WorkflowResult(BaseModel):
     report_id: Optional[str] = None
     report_summary: Optional[str] = None
     error_message: Optional[str] = None
-    executed_at: datetime = Field(default_factory=datetime.utcnow)
+    executed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

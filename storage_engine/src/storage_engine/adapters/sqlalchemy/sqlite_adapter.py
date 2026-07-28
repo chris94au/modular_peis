@@ -7,8 +7,8 @@ from sqlalchemy.pool import StaticPool
 from peis_core.models import Document, EntityID
 from peis_core.exceptions import ResourceNotFoundError
 
-from storage_engine.src.storage_engine.ports.storage_provider import StorageProvider
-from storage_engine.src.storage_engine.adapters.sqlalchemy.orm_models import (
+from storage_engine.ports.storage_provider import StorageProvider
+from storage_engine.adapters.sqlalchemy.orm_models import (
     DocumentORM
 )
 
