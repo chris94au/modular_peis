@@ -1,25 +1,70 @@
 from enum import Enum
+from typing import Any
 from pydantic import Field
 from peis_core.models.common import EntityModel, EntityID
 
+
 class EvidenceType(str, Enum):
-    """Zulässige Typen eines Beweises/Belegs."""
-    SCIENTIFIC_PAPER = "SCIENTIFIC_PAPER"
-    STATISTIC = "STATISTIC"
-    PRIMARY_SOURCE = "PRIMARY_SOURCE"
-    EXPERT_STATEMENT = "EXPERT_STATEMENT"
+    """Klassifizierung der Evidenzart."""
+    DOCUMENT_SNIPPET = "DOCUMENT_SNIPPET"
+    QUOTATION = "QUOTATION"
+    STATISTICAL_DATA = "STATISTICAL_DATA"
+    OTHER = "OTHER"
+
 
 class EvidenceRelation(str, Enum):
-    """Beziehung des Belegs zur Behauptung."""
-    RELATED = "RELATED"  # Neu: Neutrale Dokumentreferenz ohne epistemische Wertung
+    """Epistemische Auswirkung der Evidenz auf eine Aussage."""
     SUPPORTS = "SUPPORTS"
     CONTRADICTS = "CONTRADICTS"
-    CONTEXTUALIZES = "CONTEXTUALIZES"
+    RELATED = "RELATED"
+
 
 class Evidence(EntityModel):
-    """Beschreibt einen Beleg, der eine Behauptung stützt, ihr widerspricht oder sie kontextualisiert."""
-    claim_id: EntityID = Field(..., description="ID des zugehörigen Claims")
-    evidence_type: EvidenceType = Field(..., description="Art des Beweises")
-    relation: EvidenceRelation = Field(..., description="Beziehung zum Claim")
-    reference: str = Field(..., min_length=1, description="Referenz oder Zitat")
-    evidence_strength: float = Field(..., ge=0.0, le=1.0, description="Aussagekraft/Evidenzstärke (0.0 - 1.0)")
+    """
+    Kanonisches Evidenz-Modell im PEIS-System.
+    
+    Verknüpft Aussagen (Claims) mit Belegen aus Dokumenten oder Quellen.
+    """
+
+    claim_id: EntityID | None = Field(
+        None,
+        description="Referenz auf die ID des dazugehörigen Claims"
+    )
+
+    source_id: EntityID | None = Field(
+        None,
+        description="Referenz auf die ID der ursprünglichen Quelle"
+    )
+
+    document_id: EntityID | None = Field(
+        None,
+        description="Referenz auf das konkrete Dokument"
+    )
+
+    text: str = Field(
+        ...,
+        min_length=1,
+        description="Evidenztext oder Zitat aus dem Dokument"
+    )
+
+    evidence_type: EvidenceType = Field(
+        default=EvidenceType.DOCUMENT_SNIPPET,
+        description="Typisierung des Belegs"
+    )
+
+    relation: EvidenceRelation = Field(
+        default=EvidenceRelation.RELATED,
+        description="Epistemische Auswirkung (unterstützt, widerspricht, bezogen)"
+    )
+
+    evidence_strength: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=1.0,
+        description="Stärke/Gewichtung des Belegs (0.0 bis 1.0)"
+    )
+
+    metadata: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Zusätzliche Metadaten"
+    )

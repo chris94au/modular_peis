@@ -2,19 +2,20 @@ from abc import ABC, abstractmethod
 from typing import List, Optional
 from uuid import UUID
 
-from peis_core.models.domain import (
+from peis_core.models import (
     Source,
     Document,
     Claim,
     Evidence,
-    EvaluationResult,
-    Report,
+    SourceEvaluation,
+    ResearchReport,
 )
 from peis_core.interfaces.unit_of_work import IUnitOfWork
 
+
 class StorageProviderInterface(IUnitOfWork, ABC):
     """
-    Core contract for persistence providers operating exclusively on Pydantic Domain Entities.
+    Core contract for persistence providers operating exclusively on canonical Pydantic Domain Entities.
     """
 
     # --- Sources ---
@@ -87,18 +88,18 @@ class StorageProviderInterface(IUnitOfWork, ABC):
 
     # --- Evaluations ---
     @abstractmethod
-    def save_evaluation(self, evaluation: EvaluationResult) -> None:
+    def save_evaluation(self, evaluation: SourceEvaluation) -> None:
         pass
 
     @abstractmethod
-    def get_evaluation(self, evaluation_id: UUID) -> Optional[EvaluationResult]:
+    def get_evaluation(self, evaluation_id: UUID) -> Optional[SourceEvaluation]:
         pass
 
     # --- Reports ---
     @abstractmethod
-    def save_report(self, report: Report) -> None:
+    def save_report(self, report: ResearchReport) -> None:
         pass
 
     @abstractmethod
-    def get_report(self, report_id: UUID) -> Optional[Report]:
+    def get_report(self, report_id: UUID) -> Optional[ResearchReport]:
         pass

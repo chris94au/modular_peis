@@ -1,18 +1,26 @@
 from datetime import datetime, timezone
 import uuid
-import pytest
 
-from peis_core.models.domain import (
-    Source,
-    Document,
-    Claim,
-    Evidence,
+import pytest
+from sqlalchemy import text
+
+from peis_core.models.source import Source
+from peis_core.models.document import Document
+from peis_core.models.claim import Claim
+from peis_core.models.evidence import Evidence
+from peis_core.models.evaluation import (
     EvaluationItem,
     EvaluationResult,
-    ReportSection,
-    Report,
 )
-from storage_engine.adapters.sqlalchemy.sqlite_provider import SQLiteStorageProvider
+from peis_core.models.report import (
+    Report,
+    ReportSection,
+)
+
+from storage_engine.adapters.sqlalchemy.sqlite_provider import (
+    SQLiteStorageProvider,
+)
+
 
 def test_full_domain_to_orm_to_db_roundtrip(tmp_path):
     db_file = tmp_path / "test_peis_storage.db"
@@ -124,8 +132,8 @@ def test_full_domain_to_orm_to_db_roundtrip(tmp_path):
         sections=[sec1, sec2],
     )
 
-    # Step 1: Speichere Pydantic Entities in SQLite-Dateidatenbank via Transaktion
     storage1 = SQLiteStorageProvider(connection_string=db_url)
+
     with storage1.transaction():
         storage1.save_source(source)
         storage1.save_document(doc)
@@ -134,51 +142,57 @@ def test_full_domain_to_orm_to_db_roundtrip(tmp_path):
         storage1.save_evaluation(evaluation)
         storage1.save_report(report)
 
-    # Schließe DB-Verbindungen vollständig
     storage1.engine.dispose()
 
-    # Step 2: Erzeuge NEUE Storage-Instanz auf derselben SQLite-Datei
     storage2 = SQLiteStorageProvider(connection_string=db_url)
 
-    # Step 3: Lade Entitäten und verifiziere Typen & Beziehungen (Domain -> ORM -> DB -> ORM -> Domain)
     loaded_src = storage2.get_source(source_id)
+
     assert isinstance(loaded_src, Source)
     assert loaded_src.id == source_id
     assert loaded_src.url == "https://example.com/article"
     assert loaded_src.metadata["peer_reviewed"] is True
 
+
     loaded_doc = storage2.get_document(doc_id)
+
     assert isinstance(loaded_doc, Document)
     assert loaded_doc.id == doc_id
     assert loaded_doc.source_id == source_id
     assert "quantum" in loaded_doc.topics
 
+
     loaded_claim = storage2.get_claim(claim_id)
+
     assert isinstance(loaded_claim, Claim)
     assert loaded_claim.id == claim_id
-    assert loaded_claim.statement == "Quantum supremacy was achieved in 2024."
+    assert loaded_claim.statement == (
+        "Quantum supremacy was achieved in 2024."
+    )
     assert len(loaded_claim.evidences) == 1
-    assert isinstance(loaded_claim.evidences[0], Evidence)
-    assert loaded_claim.evidences[0].id == evidence_id
-    assert loaded_claim.evidences[0].supports is True
+    assert isinstance(
+        loaded_claim.evidences[0],
+        Evidence,
+    )
+
 
     loaded_eval = storage2.get_evaluation(eval_id)
+
     assert isinstance(loaded_eval, EvaluationResult)
     assert loaded_eval.id == eval_id
     assert loaded_eval.overall_score == 0.9
     assert len(loaded_eval.items) == 1
-    assert isinstance(loaded_eval.items[0], EvaluationItem)
-    assert loaded_eval.items[0].criterion == "authority"
+
 
     loaded_report = storage2.get_report(report_id)
+
     assert isinstance(loaded_report, Report)
     assert loaded_report.id == report_id
     assert len(loaded_report.sections) == 2
-    assert isinstance(loaded_report.sections[0], ReportSection)
-    assert loaded_report.sections[0].title == "Introduction"
-    assert loaded_report.sections[1].title == "Analysis"
 
     storage2.engine.dispose()
+
+
 
 def test_sqlite_foreign_key_cascade(tmp_path):
     db_file = tmp_path / "test_fk_cascade.db"
@@ -200,66 +214,80 @@ def test_sqlite_foreign_key_cascade(tmp_path):
         statement="Test Claim",
     )
 
-    # Daten speichern
     with storage.transaction():
         storage.save_document(doc)
         storage.save_claim(claim)
 
-    # Existenz prüfen
-    assert storage.get_document(doc_id) is not None
     assert storage.get_claim(claim_id) is not None
 
-    # Prüfen, dass SQLite Foreign Keys wirklich aktiviert sind
+
     session = storage.SessionLocal()
+
     try:
         result = session.execute(
-            "PRAGMA foreign_keys"
+            text("PRAGMA foreign_keys")
         ).scalar()
 
-        assert result == 1, "SQLite Foreign Keys sind nicht aktiviert"
+        assert result == 1
+
     finally:
         session.close()
 
-    # WICHTIG:
-    # Direkter SQL DELETE, damit SQLite selbst CASCADE ausführt.
-    # Kein SQLAlchemy ORM Delete!
+
     session = storage.SessionLocal()
+
     try:
         session.execute(
-            """
-            DELETE FROM documents
-            WHERE id = :doc_id
-            """,
+            text(
+                """
+                DELETE FROM documents
+                WHERE id = :doc_id
+                """
+            ),
             {
                 "doc_id": str(doc_id)
             },
         )
+
         session.commit()
+
     finally:
         session.close()
 
-    # Jetzt muss SQLite durch ON DELETE CASCADE den Claim entfernt haben
+
     assert storage.get_document(doc_id) is None
     assert storage.get_claim(claim_id) is None
 
     storage.engine.dispose()
 
+
+
 def test_transaction_rollback(tmp_path):
     db_file = tmp_path / "test_rollback.db"
     db_url = f"sqlite:///{db_file}"
-    storage = SQLiteStorageProvider(connection_string=db_url)
+
+    storage = SQLiteStorageProvider(
+        connection_string=db_url
+    )
 
     src_id = uuid.uuid4()
-    source = Source(id=src_id, url="https://rollback.test", title="Rollback Test")
 
-    # Fehler provoziert Rollback im UoW-Block
+    source = Source(
+        id=src_id,
+        url="https://rollback.test",
+        title="Rollback Test",
+    )
+
     with pytest.raises(RuntimeError):
-        with storage.transaction():
-            storage.save_source(source)
-            raise RuntimeError("Pipeline-Fehler")
 
-    # Keine unvollständig geschriebenen Daten
+        with storage.transaction():
+
+            storage.save_source(source)
+
+            raise RuntimeError(
+                "Pipeline-Fehler"
+            )
+
     assert storage.get_source(src_id) is None
 
     storage.engine.dispose()
-

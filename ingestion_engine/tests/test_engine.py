@@ -1,6 +1,8 @@
-from datetime import datetime
+from datetime import datetime, timezone
+from uuid import UUID
 from ingestion_engine.dto import RawDocument
 from ingestion_engine.services import IngestionEngineService
+
 
 def test_ingest_html_document():
     html_content = """
@@ -24,14 +26,15 @@ def test_ingest_html_document():
     service = IngestionEngineService()
     doc = service.ingest(raw_doc)
     
-    assert doc.id.startswith("doc_")
+    assert isinstance(doc.id, UUID)
     assert doc.title == "Test HTML Title"
     assert "Dies ist ein deutscher Textabschnitt" in doc.content
     assert doc.source_url == "https://example.com/article"
-    assert doc.publication_date == datetime(2026, 3, 30, 12, 0, 0)
+    assert doc.publication_date == datetime(2026, 3, 30, 12, 0, 0, tzinfo=timezone.utc)
     assert doc.language == "de"
     assert doc.metadata["category"] == "test"
     assert doc.metadata["source_url"] == "https://example.com/article"
+
 
 def test_ingest_pdf_text_document():
     pdf_text = """
@@ -49,11 +52,13 @@ def test_ingest_pdf_text_document():
     service = IngestionEngineService()
     doc = service.ingest(raw_doc)
     
+    assert isinstance(doc.id, UUID)
     assert doc.title == "Jahresbericht 2025"
     assert "extrahierter Text aus einer PDF-Datei" in doc.content
     assert doc.source_url is None
     assert doc.language == "de"
     assert doc.metadata["author"] == "Max Mustermann"
+
 
 def test_ingest_rss_article():
     rss_item_text = """
@@ -70,6 +75,7 @@ def test_ingest_rss_article():
     service = IngestionEngineService()
     doc = service.ingest(raw_doc)
     
+    assert isinstance(doc.id, UUID)
     assert doc.title == "Breaking News: PEIS 1.0 released"
     assert doc.language == "en"
     assert doc.publication_date == datetime(2026, 3, 30, 0, 0, 0)

@@ -1,18 +1,18 @@
 import contextvars
 import logging
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Union
 from contextlib import contextmanager
 from uuid import UUID
 from sqlalchemy import create_engine, select, event
-from sqlalchemy.orm import sessionmaker, Session, joinedload
+from sqlalchemy.orm import sessionmaker, Session
 
-from peis_core.models.domain import (
+from peis_core.models import (
     Source,
     Document,
     Claim,
     Evidence,
-    EvaluationResult,
-    Report,
+    SourceEvaluation,
+    ResearchReport,
 )
 from peis_core.interfaces.storage import StorageProviderInterface
 from storage_engine.adapters.sqlalchemy.orm_models import (
@@ -33,10 +33,11 @@ _current_session: contextvars.ContextVar[Optional[Session]] = contextvars.Contex
     "_current_session", default=None
 )
 
+
 class SQLiteStorageProvider(StorageProviderInterface):
     """
     Relational SQLite Persistence Layer fully implementing StorageProviderInterface.
-    Operates strictly on Pydantic Domain entities and enforces SQLite Foreign Key constraints.
+    Operates strictly on canonical Pydantic Domain entities and enforces SQLite Foreign Key constraints.
     """
 
     def __init__(self, connection_string: str = "sqlite:///peis_storage.db"):
@@ -224,12 +225,8 @@ class SQLiteStorageProvider(StorageProviderInterface):
         str_id = str(claim_id)
         session, is_managed = self._get_active_session()
         try:
-            stmt = (
-                select(ClaimORM)
-                .options(joinedload(ClaimORM.evidences))
-                .where(ClaimORM.id == str_id)
-            )
-            res = session.execute(stmt).unique().scalar_one_or_none()
+            stmt = select(ClaimORM).where(ClaimORM.id == str_id)
+            res = session.execute(stmt).scalar_one_or_none()
             return DomainMapper.orm_to_claim(res) if res else None
         finally:
             if not is_managed:
@@ -238,20 +235,25 @@ class SQLiteStorageProvider(StorageProviderInterface):
     def get_claims(self, document_id: Optional[UUID] = None) -> List[Claim]:
         session, is_managed = self._get_active_session()
         try:
-            stmt = select(ClaimORM).options(joinedload(ClaimORM.evidences))
+            stmt = select(ClaimORM)
             if document_id:
                 stmt = stmt.where(ClaimORM.document_id == str(document_id))
-            res = session.execute(stmt).unique().scalars().all()
+            res = session.execute(stmt).scalars().all()
             return [DomainMapper.orm_to_claim(clm) for clm in res]
         finally:
             if not is_managed:
                 session.close()
 
     # --- EVIDENCE ---
-    def save_evidence(self, evidences: List[Evidence]) -> None:
+    def save_evidence(self, evidences: Union[Evidence, List[Evidence]]) -> None:
+        if isinstance(evidences, Evidence):
+            evidence_list = [evidences]
+        else:
+            evidence_list = evidences
+
         session, is_managed = self._get_active_session()
         try:
-            for ev in evidences:
+            for ev in evidence_list:
                 orm_obj = DomainMapper.evidence_to_orm(ev)
                 session.merge(orm_obj)
             if not is_managed:
@@ -289,7 +291,7 @@ class SQLiteStorageProvider(StorageProviderInterface):
                 session.close()
 
     # --- EVALUATIONS ---
-    def save_evaluation(self, evaluation: EvaluationResult) -> None:
+    def save_evaluation(self, evaluation: SourceEvaluation) -> None:
         session, is_managed = self._get_active_session()
         try:
             orm_obj = DomainMapper.evaluation_to_orm(evaluation)
@@ -305,23 +307,19 @@ class SQLiteStorageProvider(StorageProviderInterface):
             if not is_managed:
                 session.close()
 
-    def get_evaluation(self, evaluation_id: UUID) -> Optional[EvaluationResult]:
+    def get_evaluation(self, evaluation_id: UUID) -> Optional[SourceEvaluation]:
         str_id = str(evaluation_id)
         session, is_managed = self._get_active_session()
         try:
-            stmt = (
-                select(EvaluationResultORM)
-                .options(joinedload(EvaluationResultORM.items))
-                .where(EvaluationResultORM.id == str_id)
-            )
-            res = session.execute(stmt).unique().scalar_one_or_none()
+            stmt = select(EvaluationResultORM).where(EvaluationResultORM.id == str_id)
+            res = session.execute(stmt).scalar_one_or_none()
             return DomainMapper.orm_to_evaluation(res) if res else None
         finally:
             if not is_managed:
                 session.close()
 
     # --- REPORTS ---
-    def save_report(self, report: Report) -> None:
+    def save_report(self, report: ResearchReport) -> None:
         session, is_managed = self._get_active_session()
         try:
             orm_obj = DomainMapper.report_to_orm(report)
@@ -337,16 +335,12 @@ class SQLiteStorageProvider(StorageProviderInterface):
             if not is_managed:
                 session.close()
 
-    def get_report(self, report_id: UUID) -> Optional[Report]:
+    def get_report(self, report_id: UUID) -> Optional[ResearchReport]:
         str_id = str(report_id)
         session, is_managed = self._get_active_session()
         try:
-            stmt = (
-                select(ReportORM)
-                .options(joinedload(ReportORM.sections))
-                .where(ReportORM.id == str_id)
-            )
-            res = session.execute(stmt).unique().scalar_one_or_none()
+            stmt = select(ReportORM).where(ReportORM.id == str_id)
+            res = session.execute(stmt).scalar_one_or_none()
             return DomainMapper.orm_to_report(res) if res else None
         finally:
             if not is_managed:

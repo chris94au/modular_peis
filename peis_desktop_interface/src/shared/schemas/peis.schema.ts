@@ -1,25 +1,19 @@
 import { z } from 'zod';
+import {
+  SourceViewDTOSchema,
+  EvidenceViewDTOSchema,
+  ClaimViewDTOSchema,
+  ResearchReportViewDTOSchema,
+  SourceViewDTO,
+  EvidenceViewDTO,
+  ClaimViewDTO,
+  ResearchReportViewDTO,
+} from '../dtos';
 
-export const MetadataSchema = z.object({
-  author: z.string(),
-  timestamp: z.string().datetime(),
-  source: z.string(),
-});
-
-export const EvidenceSchema = z.object({
-  id: z.string().uuid(),
-  sourceId: z.string(),
-  snippet: z.string(),
-  confidence: z.number().min(0).max(1),
-  metadata: MetadataSchema,
-});
-
-export const ClaimSchema = z.object({
-  id: z.string().uuid(),
-  description: z.string(),
-  evidences: z.array(EvidenceSchema),
-  metadata: MetadataSchema,
-});
+export const SourceSchema = SourceViewDTOSchema;
+export const EvidenceSchema = EvidenceViewDTOSchema;
+export const ClaimSchema = ClaimViewDTOSchema;
+export const ResearchReportSchema = ResearchReportViewDTOSchema;
 
 export const GetClaimRequestSchema = z.object({
   claimId: z.string().uuid(),
@@ -31,8 +25,9 @@ export const GetClaimResponseSchema = z.object({
   error: z.string().optional(),
 });
 
-export type Metadata = z.infer<typeof MetadataSchema>;
-export type Evidence = z.infer<typeof EvidenceSchema>;
-export type Claim = z.infer<typeof ClaimSchema>;
+export type Source = SourceViewDTO;
+export type Evidence = EvidenceViewDTO;
+export type Claim = ClaimViewDTO;
+export type ResearchReport = ResearchReportViewDTO;
 export type GetClaimRequest = z.infer<typeof GetClaimRequestSchema>;
 export type GetClaimResponse = z.infer<typeof GetClaimResponseSchema>;

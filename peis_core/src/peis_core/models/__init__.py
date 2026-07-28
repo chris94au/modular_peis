@@ -22,5 +22,5 @@ __all__ = [
     "SearchRequest",
     "SearchResult",
     "SourceEvaluation",
-    "ResearchReport"
+    "ResearchReport",
 ]
